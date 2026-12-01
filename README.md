@@ -19,4 +19,10 @@ Left / Right to move the paddle · Space to serve · Space to close after GAME O
 - Where the ball hits the paddle sets its angle (center = straight up, edges = 60°).
 - 3 lives. Win by clearing every brick.
 
+## Sound
+No sound files: the Atari 2600's tones are generated in code (`MakeTone`) from the original's
+register values (AUDC0 = $0C pure tone, 100 ms notes, one channel so a new hit cuts off the last).
+Bricks play $0A (top row, highest) down to $1C (bottom row); paddle $08, side walls $04, top wall $02.
+Uses SFML's audio module (`SFML/Audio.hpp`), which the `SFML_VS2019` package includes, as in Balloon Buster.
+
 Sprite colors from "Breakout (Atari 2600)" sprites by Electrus.

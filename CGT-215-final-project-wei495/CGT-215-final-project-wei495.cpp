@@ -13,12 +13,13 @@
 //   Days 6-7  HUD (score / lives), lives-based loop, GAME OVER / YOU WIN
 //   Days 8-10 Multi-Ball Split: split bricks, SplitBall(), per-ball
 //             collision + removal, a life ends only when every ball is gone
-// Sound effects are intentionally left out for now.
+// Sound: Atari 2600 tones generated in code (no sound files), see MakeTone.
 //
 // Controls: Left / Right to move, Space to serve (and to close at the end).
 
 #include <iostream>
 #include <SFML/Graphics.hpp>
+#include <SFML/Audio.hpp>
 #include <SFPhysics.h>
 #include <vector>
 #include <unordered_map>
@@ -65,6 +66,22 @@ const int   SPLIT_EVERY = 7;               // about 1 brick in 7 is a split bric
 // --- game --------------------------------------------------------------------
 const int   START_LIVES = 3;
 
+// --- sound (Atari 2600 TIA, one channel) -----------------------------------
+// The original sets AUDC0 = $0C (div 6, pure tone) and AUDV0 = $0F for every
+// sound and only changes the pitch register AUDF0. Each note holds 6 frames.
+const float TIA_CLOCK_HZ = 31399.5f;       // NTSC audio clock: 3579545 / 114
+const unsigned SAMPLE_RATE = 44100;
+const int   NOTE_MS = 100;                 // 6 frames at 60 fps
+const float TONE_VOLUME = 0.3f;            // $0F is full scale; softened for speakers
+// tone slots: 0-5 = brick rows (top row first), then paddle / side / top wall
+const int   TONE_PADDLE = 6;
+const int   TONE_SIDE_WALL = 7;
+const int   TONE_TOP_WALL = 8;
+const int   TONE_COUNT = 9;
+// AUDF0 values: bricks $0A..$1C (top row = highest pitch), then $08, $04, $02
+const int   TONE_AUDF[TONE_COUNT] = { 0x0A, 0x0C, 0x10, 0x12, 0x16, 0x1C,
+                                      0x08, 0x04, 0x02 };
+
 // Everything a ball's collision handler needs to reach, bundled so the SAME
 // handler can be attached to the first ball and to every split ball.
 struct GameRefs {
@@ -84,6 +101,7 @@ struct GameRefs {
     vector<PhysicsSprite*>& ballsToSplit;
     float& ballSpeed;
     int& ballsAlive;
+    int& pendingTone;                      // which tone to play this frame, -1 = none
 };
 
 void LoadTex(Texture& tex, string filename) {
@@ -128,13 +146,15 @@ Vector2f GetTextSize(Text text) {
 //   processed twice in a frame (e.g. a ball touching the same brick on two
 //   physics sub-steps)
 // ---------------------------------------------------------------------------
-void QueueUnique(PhysicsSprite* p, vector<PhysicsSprite*>& list) {
+//   returns true if it was newly added
+bool QueueUnique(PhysicsSprite* p, vector<PhysicsSprite*>& list) {
     for (PhysicsSprite* existing : list) {
         if (existing == p) {
-            return;
+            return false;
         }
     }
     list.push_back(p);
+    return true;
 }
 
 // ---------------------------------------------------------------------------
@@ -177,6 +197,38 @@ Vector2f Reflect(Vector2f v, Vector2f n) {
 }
 
 // ---------------------------------------------------------------------------
+// BrickRow  -- which row (0 = top) a brick is in, from its position
+// ---------------------------------------------------------------------------
+int BrickRow(PhysicsSprite* brick) {
+    int row = (int)((brick->getCenter().y - BRICK_TOP) / (BRICK_H + BRICK_GAP));
+    if (row < 0) row = 0;
+    if (row >= BRICK_ROWS) row = BRICK_ROWS - 1;
+    return row;
+}
+
+// ---------------------------------------------------------------------------
+// MakeTone
+//   fill `buf` with one Atari note: a square wave at the pitch the TIA chip
+//   makes for this AUDF0 value with AUDC0 = $0C (clock / 6 / (AUDF0 + 1)),
+//   held for NOTE_MS. Same SoundBuffer class Balloon Buster loads from an
+//   .ogg file; here the samples are computed instead of read from disk.
+// ---------------------------------------------------------------------------
+void MakeTone(SoundBuffer& buf, int audf) {
+    float freq = TIA_CLOCK_HZ / (6.0f * (audf + 1));
+    unsigned count = SAMPLE_RATE * NOTE_MS / 1000;
+    Int16 amp = (Int16)(32767 * TONE_VOLUME);
+    vector<Int16> samples(count);
+    for (unsigned i = 0; i < count; i++) {
+        float cycles = i * freq / SAMPLE_RATE;
+        float phase = cycles - floor(cycles);
+        samples[i] = (phase < 0.5f) ? amp : (Int16)-amp;
+    }
+    if (!buf.loadFromSamples(samples.data(), count, 1, SAMPLE_RATE)) {
+        cout << "Could not build tone " << audf << endl;
+    }
+}
+
+// ---------------------------------------------------------------------------
 // AttachBallCollision
 //   every ball (the first one AND every split ball) runs this same logic.
 //   The ball does its OWN bouncing (see SpawnBall), which is what lets
@@ -190,6 +242,9 @@ Vector2f Reflect(Vector2f v, Vector2f n) {
 //     - another ball: nothing, they pass through each other
 //   Changing velocity is safe right here. Adding / removing bodies is NOT,
 //   so those only go into queues that main() handles after UpdatePhysics.
+//   Sounds are also just flagged (pendingTone) and played after physics,
+//   and only on a REAL bounce: physics runs in sub-steps, so the same
+//   contact can be reported twice and must not beep twice.
 // ---------------------------------------------------------------------------
 void AttachBallCollision(PhysicsSprite& ball, GameRefs& g) {
     PhysicsSprite* self = &ball;
@@ -204,11 +259,15 @@ void AttachBallCollision(PhysicsSprite& ball, GameRefs& g) {
         Vector2f n = selfIsFirst ? result.normal : -result.normal;
 
         if (other == game.paddle) {
+            if (self->getVelocity().y <= 0) {
+                return;                     // already heading up: same contact again
+            }
             float half = game.paddle.getSize().x / 2;
             float offset = (self->getCenter().x - game.paddle.getCenter().x) / half;
             if (offset < -1) offset = -1;
             if (offset > 1) offset = 1;
             self->setVelocity(VelocityAtAngle(offset * MAX_BOUNCE_DEG, game.ballSpeed));
+            game.pendingTone = TONE_PADDLE;
             return;
         }
         if (other == game.bottomSensor) {
@@ -216,13 +275,20 @@ void AttachBallCollision(PhysicsSprite& ball, GameRefs& g) {
             return;
         }
         if (other == game.topWall || other == game.leftWall || other == game.rightWall) {
-            self->setVelocity(Reflect(self->getVelocity(), n));
+            Vector2f before = self->getVelocity();
+            Vector2f after = Reflect(before, n);
+            if (after != before) {
+                self->setVelocity(after);
+                game.pendingTone = (other == game.topWall) ? TONE_TOP_WALL : TONE_SIDE_WALL;
+            }
             return;
         }
         PhysicsSprite* brick = FindHitBrick(other, game.bricks);
         if (brick != nullptr) {
             self->setVelocity(Reflect(self->getVelocity(), n));
-            QueueUnique(brick, game.bricksToRemove);
+            if (QueueUnique(brick, game.bricksToRemove)) {
+                game.pendingTone = BrickRow(brick);
+            }
             auto split = game.brickIsSplit.find(brick);
             if (split != game.brickIsSplit.end() && split->second) {
                 QueueUnique(self, game.ballsToSplit);
@@ -357,6 +423,7 @@ int main()
     float ballSpeed(BASE_BALL_SPEED);
     int bricksDestroyed(0);
     int ballsAlive(0);
+    int pendingTone(-1);
     bool waitingToServe(true);
 
     // --- textures --------------------------------------------------------
@@ -417,7 +484,17 @@ int main()
 
     GameRefs g{ world, balls, bricks, paddle, topWall, leftWall, rightWall,
         bottomSensor, ballTex, brickPoints, brickIsSplit,
-        bricksToRemove, ballsToRemove, ballsToSplit, ballSpeed, ballsAlive };
+        bricksToRemove, ballsToRemove, ballsToSplit, ballSpeed, ballsAlive,
+        pendingTone };
+
+    // --- sound: one SoundBuffer per tone, ONE Sound = one channel ----------
+    // like the 2600, a new note cuts off the one still playing, so a
+    // multi-ball burst is a quick run of blips, not a pile-up
+    SoundBuffer tones[TONE_COUNT];
+    for (int i = 0; i < TONE_COUNT; i++) {
+        MakeTone(tones[i], TONE_AUDF[i]);
+    }
+    Sound beeper;
 
     // --- font --------------------------------------------------------------
     Font fnt;
@@ -539,6 +616,13 @@ int main()
             if (!waitingToServe && ballsAlive <= 0) {
                 lives--;
                 waitingToServe = true;
+            }
+
+            // --- sound: the last hit this frame wins the single channel ---
+            if (pendingTone >= 0) {
+                beeper.setBuffer(tones[pendingTone]);   // stops the old note
+                beeper.play();
+                pendingTone = -1;
             }
 
             // --- input ---
