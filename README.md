@@ -7,8 +7,7 @@ Added feature: **Multi-Ball Split**. Bricks with a white diamond split the ball 
 1. Open `CGT-215-final-project-wei495.slnx`.
 2. Tools > NuGet Package Manager > Manage NuGet Packages for Solution > Browse:
    install **SFML_VS2019** (1.0.0). **SFPhysics** 2.3.2 is already referenced; restore it if prompted.
-3. Copy `arial.ttf` (e.g. from `C:\Windows\Fonts`) into the `CGT-215-final-project-wei495/` project folder, next to the `.cpp` and `images/`.
-4. Build and run (Ctrl+F5).
+3. Build and run (Ctrl+F5). The font is loaded from `C:\Windows\Fonts\arial.ttf`; an `arial.ttf` in the project folder takes priority if you add one.
 
 ## Controls
 Left / Right to move the paddle · Space to serve · Space to close after GAME OVER / YOU WIN.

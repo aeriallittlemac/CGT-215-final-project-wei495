@@ -497,9 +497,12 @@ int main()
     Sound beeper;
 
     // --- font --------------------------------------------------------------
+    // arial.ttf next to the project if it's there, otherwise Windows' own
+    // copy, so a fresh clone runs without copying the font in by hand
     Font fnt;
-    if (!fnt.loadFromFile("arial.ttf")) {
-        cout << "Could not load font." << endl;
+    if (!fnt.loadFromFile("arial.ttf") &&
+        !fnt.loadFromFile("C:/Windows/Fonts/arial.ttf")) {
+        cout << "Could not load font (arial.ttf)." << endl;
         exit(3);
     }
 
