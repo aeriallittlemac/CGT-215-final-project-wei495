@@ -361,3 +361,11 @@ MigrationBackup/
 
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
+
+# Build output lands in the repo folder (OutDir = repo root): the game .exe, its DLLs,
+# and the images\ copy made by the post-build step. The real images live in the project folder.
+/*.exe
+/*.dll
+/*.exp
+/*.lib
+/images/
