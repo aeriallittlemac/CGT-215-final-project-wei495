@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <Import Project="..\packages\SFML_VS2019.1.0.0\build\SFML_VS2019.props" Condition="Exists('..\packages\SFML_VS2019.1.0.0\build\SFML_VS2019.props')" />
   <Import Project="..\packages\SFPhysics.2.3.2\build\SFPhysics.props" Condition="Exists('..\packages\SFPhysics.2.3.2\build\SFPhysics.props')" />
   <ItemGroup Label="ProjectConfigurations">
     <ProjectConfiguration Include="Debug|Win32">
@@ -148,6 +149,7 @@
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
     <Import Project="..\packages\SFPhysics.2.3.2\build\SFPhysics.targets" Condition="Exists('..\packages\SFPhysics.2.3.2\build\SFPhysics.targets')" />
+    <Import Project="..\packages\SFML_VS2019.1.0.0\build\SFML_VS2019.targets" Condition="Exists('..\packages\SFML_VS2019.1.0.0\build\SFML_VS2019.targets')" />
   </ImportGroup>
   <Target Name="EnsureNuGetPackageBuildImports" BeforeTargets="PrepareForBuild">
     <PropertyGroup>
@@ -155,5 +157,7 @@
     </PropertyGroup>
     <Error Condition="!Exists('..\packages\SFPhysics.2.3.2\build\SFPhysics.props')" Text="$([System.String]::Format('$(ErrorText)', '..\packages\SFPhysics.2.3.2\build\SFPhysics.props'))" />
     <Error Condition="!Exists('..\packages\SFPhysics.2.3.2\build\SFPhysics.targets')" Text="$([System.String]::Format('$(ErrorText)', '..\packages\SFPhysics.2.3.2\build\SFPhysics.targets'))" />
+    <Error Condition="!Exists('..\packages\SFML_VS2019.1.0.0\build\SFML_VS2019.props')" Text="$([System.String]::Format('$(ErrorText)', '..\packages\SFML_VS2019.1.0.0\build\SFML_VS2019.props'))" />
+    <Error Condition="!Exists('..\packages\SFML_VS2019.1.0.0\build\SFML_VS2019.targets')" Text="$([System.String]::Format('$(ErrorText)', '..\packages\SFML_VS2019.1.0.0\build\SFML_VS2019.targets'))" />
   </Target>
 </Project>
